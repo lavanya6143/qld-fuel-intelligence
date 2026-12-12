@@ -13,4 +13,4 @@ targets:
     mode: development     # prefixes resources with [dev <you>] and pauses schedules
     default: true
     workspace:
-      host: https://adb-REPLACE_ME.azuredatabricks.net   # your Azure Databricks workspace URL
+      host: https://dbc-cc454468-ef54.cloud.databricks.com   # Databricks Free Edition workspace
