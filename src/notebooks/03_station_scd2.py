@@ -27,8 +27,11 @@ dim.write.format("delta").mode("overwrite").option("overwriteSchema", "true").sa
 # Stations that changed brand: a great example for the README / interview
 display(
     spark.sql(f"""
-      SELECT site_id, collect_list(brand) AS brand_history, count(*) AS versions
-      FROM (SELECT * FROM {config.SILVER}.dim_station ORDER BY valid_from)
+      SELECT site_id, any_value(site_name) AS site_name, any_value(suburb) AS suburb,
+             -- sort by valid_from explicitly: collect_list does not keep subquery order
+             transform(sort_array(collect_list(struct(valid_from, brand))), x -> x.brand) AS brand_history,
+             count(*) AS versions
+      FROM {config.SILVER}.dim_station
       GROUP BY site_id HAVING count(DISTINCT brand) > 1
       ORDER BY versions DESC LIMIT 20
     """)

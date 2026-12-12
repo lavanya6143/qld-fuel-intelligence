@@ -35,7 +35,8 @@ new_rows = spark.table(bronze)
 if watermark is not None:
     new_rows = new_rows.filter(F.col("_ingested_at") > F.lit(watermark))
 
-batch = dedupe_prices(clean_prices(new_rows)).cache()
+# No .cache(): serverless compute doesn't support it, and the batch is small enough to recompute.
+batch = dedupe_prices(clean_prices(new_rows))
 print(f"Watermark: {watermark}  |  new rows: {batch.count():,}")
 
 # COMMAND ----------

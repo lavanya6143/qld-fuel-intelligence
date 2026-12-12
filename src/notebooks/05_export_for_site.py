@@ -24,7 +24,9 @@ exports = {
     "day_of_week": f"SELECT * FROM {config.GOLD}.day_of_week_effect",
     "cheapest_suburbs": f"SELECT * FROM {config.GOLD}.cheapest_suburbs ORDER BY avg_cpl LIMIT 20",
     "brisbane_series": f"""SELECT price_date, median_cpl FROM {config.GOLD}.regional_daily_median
-                           WHERE region = 'Greater Brisbane' AND price_date >= date_sub(current_date(), 365)
+                           WHERE region = 'Greater Brisbane'
+                             -- last 365 days of *data* (open data lags ~1 month behind today)
+                             AND price_date >= (SELECT date_sub(max(price_date), 365) FROM {config.GOLD}.regional_daily_median)
                            ORDER BY price_date""",
 }
 
