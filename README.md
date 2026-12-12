@@ -58,6 +58,11 @@ Databricks with ADLS Gen2 by changing only the workspace `host` (see `docs/AZURE
 - **Cycles got longer, then broke:** the median cycle grew from **27 days (2019)** to
   **49 days (2023)**. Since May 2026, Brisbane prices have moved in gradual 2 to 5 c/L daily
   steps that track wholesale costs, with no classic overnight hike.
+- **Sensitivity check:** redefining a hike as "+8 c/L over up to 3 days" (instead of in 1 day)
+  finds the same cycles in every year from 2019 to 2025 (median lengths within 1 day). All 5 extra
+  "hikes" fall in 2026 and are small (+10 to +22 c/L vs a typical +34), so the headline stats are
+  robust and the 2026 breakdown is real. Even under the looser rule, the signal still says
+  *NO CLEAR CYCLE* (75 days since the last hike vs a 70-day limit).
 - **Signal on 30 Nov 2026 (latest published day):** *NO CLEAR CYCLE*. Median 195.9 c/L,
   down 12.0 c/L in a week.
 - **Cheapest weekday:** Wednesday (−0.13 c/L vs each station's weekly average), dearest Sunday
