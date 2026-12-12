@@ -58,9 +58,11 @@ databricks bundle run fuel_pipeline -t dev
 
 ## Roadmap (pick up from here)
 - [x] Week 1: repo scaffold, transforms + tests, bronze/silver/gold notebooks, bundle
-- [ ] Week 1: Azure setup (docs/AZURE_SETUP.md), first deploy with `max_files=3`, check real CSV
-      timestamp formats and fix `_TS_FORMATS` if any rows land in quarantine as `bad_timestamp`
-- [ ] Week 2: full 2019–2026 backfill; record row counts and DQ stats in the README
+- [x] Week 1: setup on Databricks Free Edition (Azure blocked: no subscription), first deploy with
+      `max_files=3`; real timestamp formats verified (no `bad_timestamp` rows), CKAN `_id` column dropped
+- [x] Week 2: full 2018–2026 backfill (96 files, 6.0M rows); row counts and DQ stats in the README
+- [x] Cycle detection: staged hikes merged (HIKE_MERGE_DAYS); signal says NO CLEAR CYCLE when unsure
+- [ ] Brand-name normalisation (e.g. `Caltex/Woolworths` vs `Caltex Woolworths`, `Unknown` flip-flops)
 - [ ] Week 2: make `dim_station` incremental with a Delta MERGE (close old version, insert new)
 - [ ] Week 2: add Databricks secret scope + live API ingestion task (`06_live_api.py`) for daily freshness
 - [ ] Week 3: **hike leadership** analysis: for each hike, rank brands by time of first increase
