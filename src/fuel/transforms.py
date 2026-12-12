@@ -270,27 +270,43 @@ def regional_daily_median(daily: DataFrame, fuel_type: str = config.CYCLE_FUEL_T
     )
 
 
-def detect_cycles(series: DataFrame, hike_threshold: float = config.HIKE_THRESHOLD_CPL) -> DataFrame:
-    """Label each day of a regional price series with its price cycle.
+def detect_cycles(
+    series: DataFrame,
+    hike_threshold: float = config.HIKE_THRESHOLD_CPL,
+    merge_days: int = config.HIKE_MERGE_DAYS,
+) -> DataFrame:
+    """Label each day of a regional (daily, gap-free) price series with its price cycle.
 
-    A cycle starts on a day when the median jumps by >= hike_threshold c/L and
-    runs until the next hike. cycle_num 0 is the partial period before the first
-    hike and should be ignored in statistics.
+    A jump day is a day-on-day rise of >= hike_threshold c/L. A cycle starts on a jump
+    day with no other jump day in the previous `merge_days` days, so a hike staged over
+    several days counts once. It runs until the next hike. cycle_num 0 is the partial
+    period before the first hike and should be ignored in statistics.
     """
     w = Window.partitionBy("region", "fuel_type").orderBy("price_date")
     w_cum = w.rowsBetween(Window.unboundedPreceding, 0)
+    w_recent = w.rowsBetween(-merge_days, -1)
     return (
-        series.withColumn("day_change_cpl", F.round(F.col("median_cpl") - F.lag("median_cpl").over(w), 1))
-        .withColumn("is_hike", F.coalesce(F.col("day_change_cpl") >= hike_threshold, F.lit(False)))
+        series.withColumn("prev_cpl", F.lag("median_cpl").over(w))
+        .withColumn("day_change_cpl", F.round(F.col("median_cpl") - F.col("prev_cpl"), 1))
+        .withColumn("_jump", F.coalesce(F.col("day_change_cpl") >= hike_threshold, F.lit(False)))
+        .withColumn("_recent_jump", F.coalesce(F.max(F.col("_jump").cast("int")).over(w_recent), F.lit(0)))
+        .withColumn("is_hike", F.col("_jump") & (F.col("_recent_jump") == 0))
         .withColumn("cycle_num", F.sum(F.col("is_hike").cast("int")).over(w_cum))
+        .drop("_jump", "_recent_jump")
     )
 
 
-def summarise_cycles(labelled: DataFrame) -> DataFrame:
-    """One row per cycle: start, length, peak, trough and size of the hike."""
+def summarise_cycles(labelled: DataFrame, merge_days: int = config.HIKE_MERGE_DAYS) -> DataFrame:
+    """One row per cycle: start, length, peak, trough and size of the hike.
+
+    hike_cpl is the whole rise of a staged hike: the highest price in the cycle's first
+    merge_days + 1 days minus the price on the day before the hike.
+    """
     last_cycle = labelled.groupBy("region", "fuel_type").agg(F.max("cycle_num").alias("_last"))
+    w_c = Window.partitionBy("region", "fuel_type", "cycle_num").orderBy("price_date")
     return (
         labelled.filter("cycle_num > 0")
+        .withColumn("_day", F.row_number().over(w_c) - 1)
         .groupBy("region", "fuel_type", "cycle_num")
         .agg(
             F.min("price_date").alias("start_date"),
@@ -298,7 +314,11 @@ def summarise_cycles(labelled: DataFrame) -> DataFrame:
             F.count("*").alias("length_days"),
             F.max("median_cpl").alias("peak_cpl"),
             F.min("median_cpl").alias("trough_cpl"),
-            F.max(F.when(F.col("is_hike"), F.col("day_change_cpl"))).alias("hike_cpl"),
+            F.round(
+                F.max(F.when(F.col("_day") <= merge_days, F.col("median_cpl")))
+                - F.max(F.when(F.col("is_hike"), F.col("prev_cpl"))),
+                1,
+            ).alias("hike_cpl"),
         )
         .join(last_cycle, ["region", "fuel_type"])
         .withColumn("is_complete", F.col("cycle_num") < F.col("_last"))
@@ -307,10 +327,17 @@ def summarise_cycles(labelled: DataFrame) -> DataFrame:
     )
 
 
-def fill_or_wait_signal(labelled: DataFrame, cycles: DataFrame) -> DataFrame:
+def fill_or_wait_signal(
+    labelled: DataFrame,
+    cycles: DataFrame,
+    min_cycles: int = config.MIN_CYCLES_FOR_SIGNAL,
+    stale_factor: float = config.STALE_CYCLE_FACTOR,
+) -> DataFrame:
     """Today's 'fill now or wait?' recommendation per region.
 
     Compares where we are in the current cycle with the typical completed cycle.
+    Returns 'NO CLEAR CYCLE' instead of guessing when the region has too few cycles
+    or the current one has run far longer than usual. trend_7d_cpl gives context.
     """
     typical = (
         cycles.filter("is_complete")
@@ -322,7 +349,15 @@ def fill_or_wait_signal(labelled: DataFrame, cycles: DataFrame) -> DataFrame:
         )
     )
     w_latest = Window.partitionBy("region", "fuel_type").orderBy(F.col("price_date").desc())
-    today = labelled.withColumn("_rn", F.row_number().over(w_latest)).filter("_rn = 1").drop("_rn")
+    # Price 7 days earlier (by date, so gaps in the series are handled correctly).
+    week_ago = labelled.select(
+        "region", "fuel_type", F.date_add("price_date", 7).alias("price_date"), F.col("median_cpl").alias("_cpl_7d_ago")
+    )
+    today = (
+        labelled.withColumn("_rn", F.row_number().over(w_latest)).filter("_rn = 1").drop("_rn")
+        .join(week_ago, ["region", "fuel_type", "price_date"], "left")
+        .withColumn("trend_7d_cpl", F.round(F.col("median_cpl") - F.col("_cpl_7d_ago"), 1))
+    )
     current = cycles.select(
         "region", "fuel_type", "cycle_num", "start_date", F.col("peak_cpl").alias("cycle_peak_cpl")
     )
@@ -334,7 +369,14 @@ def fill_or_wait_signal(labelled: DataFrame, cycles: DataFrame) -> DataFrame:
         .withColumn("drop_so_far_cpl", F.round(F.col("cycle_peak_cpl") - F.col("median_cpl"), 1))
     )
     signal = (
-        F.when(F.col("typical_length_days").isNull() | (F.col("cycle_num") == 0), "NOT ENOUGH HISTORY")
+        F.when(
+            F.col("typical_length_days").isNull() | (F.col("cycle_num") == 0) | (F.col("cycles_observed") < min_cycles),
+            "NO CLEAR CYCLE - prices here don't follow a regular hike cycle",
+        )
+        .when(
+            F.col("days_since_hike") > stale_factor * F.col("typical_length_days"),
+            "NO CLEAR CYCLE - prices are following wholesale costs, not the usual cycle",
+        )
         .when(F.col("days_since_hike") <= 2, "WAIT - prices just spiked")
         .when(
             (F.col("drop_so_far_cpl") >= 0.75 * F.col("typical_drop_cpl"))
@@ -344,7 +386,7 @@ def fill_or_wait_signal(labelled: DataFrame, cycles: DataFrame) -> DataFrame:
         .otherwise("WAIT - prices are still falling")
     )
     return out.withColumn("signal", signal).select(
-        "region", "fuel_type", F.col("price_date").alias("as_of_date"), "median_cpl",
+        "region", "fuel_type", F.col("price_date").alias("as_of_date"), "median_cpl", "trend_7d_cpl",
         "days_since_hike", "typical_length_days", "drop_so_far_cpl", "typical_drop_cpl",
         "cycles_observed", "signal",
     )

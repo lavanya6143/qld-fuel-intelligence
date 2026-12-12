@@ -53,6 +53,15 @@ BRISBANE_POSTCODE_RANGES = [(4000, 4207), (4300, 4306), (4500, 4521)]
 
 # A day-on-day jump in the regional median of at least this many c/L is a "hike".
 HIKE_THRESHOLD_CPL = 8.0
+# Hikes are often staged over 2-3 days (e.g. +10, +10, +10). Jump days within this many
+# days of the previous jump belong to the same hike, not to a new cycle.
+HIKE_MERGE_DAYS = 3
+
+# The signal only trusts the cycle model when it has seen enough cycles, and only while
+# the current cycle is not far longer than usual (e.g. mid-2026, when Brisbane prices
+# tracked wholesale costs with gradual 2-5 c/L daily moves and no overnight hikes).
+MIN_CYCLES_FOR_SIGNAL = 5
+STALE_CYCLE_FACTOR = 2.0
 
 # Fuel type used for the headline price cycle analysis.
 CYCLE_FUEL_TYPE = "Unleaded"

@@ -134,14 +134,38 @@ def test_cycle_detection(spark):
     assert complete[0]["peak_to_trough_cpl"] == 18.0
 
 
+def test_staged_hike_counts_as_one_cycle(spark):
+    # Real 2026 pattern: a hike staged over 3 days (+10, +10, +10) is one cycle, hike 30 c/L.
+    staged = [180, 178, 176, 186, 196, 206, 203, 200, 197, 194, 191, 188, 198, 195]
+    lab = T.detect_cycles(_series(spark, staged))
+    assert lab.filter("is_hike").count() == 2          # day 3 and day 12, not days 3-5
+    cyc = T.summarise_cycles(lab).orderBy("cycle_num").collect()
+    assert cyc[0]["hike_cpl"] == 30.0 and cyc[0]["length_days"] == 9 and cyc[0]["is_complete"]
+
+
 def test_signal_wait_after_spike_then_fill_near_bottom(spark):
     lab = T.detect_cycles(_series(spark, SAW))          # last hike 2 days before the end
-    sig = T.fill_or_wait_signal(lab, T.summarise_cycles(lab)).collect()[0]
+    sig = T.fill_or_wait_signal(lab, T.summarise_cycles(lab), min_cycles=2).collect()[0]
     assert sig["signal"].startswith("WAIT - prices just spiked")
+    assert sig["trend_7d_cpl"] == 2.0                   # 190 today vs 188 a week earlier
 
     lab2 = T.detect_cycles(_series(spark, SAW[:21]))   # day 6 of the third cycle
-    sig2 = T.fill_or_wait_signal(lab2, T.summarise_cycles(lab2)).collect()[0]
+    sig2 = T.fill_or_wait_signal(lab2, T.summarise_cycles(lab2), min_cycles=1).collect()[0]
     assert sig2["signal"].startswith("FILL NOW")
+
+
+def test_signal_admits_when_there_is_no_clear_cycle(spark):
+    # Too few completed cycles (2 < default 5): don't guess.
+    lab = T.detect_cycles(_series(spark, SAW))
+    sig = T.fill_or_wait_signal(lab, T.summarise_cycles(lab)).collect()[0]
+    assert sig["signal"].startswith("NO CLEAR CYCLE")
+
+    # Enough cycles, but the current one has run > 2x the typical 7 days (gradual moves only).
+    stale = SAW[:21] + [175.0 - 0.5 * i for i in range(20)]
+    lab2 = T.detect_cycles(_series(spark, stale))
+    sig2 = T.fill_or_wait_signal(lab2, T.summarise_cycles(lab2), min_cycles=1).collect()[0]
+    assert sig2["days_since_hike"] > 14
+    assert sig2["signal"] == "NO CLEAR CYCLE - prices are following wholesale costs, not the usual cycle"
 
 
 def test_day_of_week_effect_runs(spark):
