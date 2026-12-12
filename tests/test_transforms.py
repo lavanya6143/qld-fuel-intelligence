@@ -29,6 +29,15 @@ def test_normalise_handles_header_variants(spark):
         assert c in out.columns
 
 
+def test_normalise_strips_bom_and_drops_ckan_row_id(spark):
+    # Real headers: files start with a UTF-8 BOM, and some 2023 files add CKAN's `_id`.
+    df = spark.createDataFrame([("1", "61290151", "1699", "x.csv")],
+                               ["_id", "﻿SiteId", "Price", "_source_file"])
+    out = T.normalise_columns(df)
+    assert "_id" not in out.columns
+    assert "site_id" in out.columns and "_source_file" in out.columns
+
+
 def test_price_units_and_quality_flags(spark):
     rows = [
         raw_row(price="1699"),                                   # valid 169.9
@@ -51,6 +60,18 @@ def test_local_date_uses_brisbane_time(spark):
     # 15:00 UTC on 1 Feb is 01:00 on 2 Feb in Brisbane (UTC+10, no DST)
     r = silver(spark, [raw_row(ts="2025-02-01 15:00:00")]).collect()[0]
     assert r["price_date"] == dt.date(2025, 2, 2)
+
+
+def test_real_source_timestamp_is_day_first(spark):
+    # Real values from the Nov 2022 file: day-first, no seconds. 07/11 must be 7 Nov, not 11 Jul.
+    rows = [raw_row(ts="07/11/2022 23:15"), raw_row(site="2", ts="21/11/2022 17:27")]
+    # Format inside Spark (session tz = UTC); collect() would shift to the laptop's timezone.
+    df = silver(spark, rows).selectExpr("*", "date_format(ts_utc, 'yyyy-MM-dd HH:mm') AS ts_str")
+    out = {r["site_id"]: r for r in df.collect()}
+    assert out[1]["ts_str"] == "2022-11-07 23:15"
+    assert out[1]["price_date"] == dt.date(2022, 11, 8)  # 09:15 next morning in Brisbane
+    assert out[2]["ts_str"] == "2022-11-21 17:27"
+    assert all(r["dq_status"] == "valid" for r in out.values())
 
 
 def test_dedupe_keeps_latest_ingestion(spark):

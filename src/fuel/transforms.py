@@ -47,10 +47,14 @@ def _snake(name: str) -> str:
 def normalise_columns(df: DataFrame) -> DataFrame:
     """Rename source headers to canonical snake_case and add any missing columns as null.
 
-    Metadata columns that start with an underscore (e.g. `_source_file`) are kept as-is.
+    Metadata columns that start with an underscore (e.g. `_source_file`) are kept as-is,
+    except CKAN's `_id` row number (only in some 2023 files): it carries no meaning and an
+    extra column in one month would break the schema of the silver MERGE.
     """
     renamed = []
     for col in df.columns:
+        if col == "_id":
+            continue
         if col.startswith("_"):
             renamed.append(F.col(f"`{col}`"))
             continue
