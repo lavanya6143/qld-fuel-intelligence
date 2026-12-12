@@ -27,4 +27,4 @@ resources:
           depends_on: [{task_key: gold_insights}]
           notebook_task: {notebook_path: ../src/notebooks/05_export_for_site.py}
       # No cluster block: tasks run on serverless compute if your workspace has it.
-      # If not, ask Claude Code to add a small single-node job_cluster (see CLAUDE.md).
+      # If not, add a small single-node job_cluster with auto-termination.

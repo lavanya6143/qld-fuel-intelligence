@@ -1,13 +1,11 @@
-# Azure + Databricks setup (with Claude Code)
+# Azure + Databricks setup
 
-You can do every step below by asking Claude Code in this folder, e.g.
-*"Follow docs/AZURE_SETUP.md step 3 and explain each command before running it."*
-Claude Code runs the `az` and `databricks` CLIs on your machine; you approve each command.
+The project runs on **Databricks Free Edition** today (skip to step 4 and use your Free Edition
+workspace URL). The steps below set up the same pipeline on **Azure Databricks + ADLS Gen2**.
 
 ## 0. Tools on your laptop
-- Azure CLI (`az`), Databricks CLI (v0.2xx+, the new Go-based one), Node.js (for the Azure MCP server)
+- Azure CLI (`az`) and Databricks CLI (v0.2xx+, the new Go-based one)
 - Python 3.11/3.12 + Java 17 (only for running tests locally)
-- Claude Code, started from this repo folder
 
 No admin rights? One conda env covers Python, Java, git and the Azure CLI:
 ```bash
@@ -22,15 +20,10 @@ The Databricks CLI is a single binary from github.com/databricks/cli/releases (p
 az login
 az account show            # check you're on the right subscription
 ```
-The repo's `.mcp.json` also registers the **Azure MCP server**, which gives Claude Code
-direct Azure tools using the same `az login`. On first start Claude Code asks whether to
-trust it. The CLI alone is enough if you prefer not to use it.
 
 ## 2. Protect your credit first ⚠️
-```bash
-# Ask Claude Code: "create a monthly budget alert of $20 on my subscription that emails me"
-```
-Do this before creating anything else.
+In the Azure portal: **Cost Management → Budgets → Add**: $20 per month, email alerts at
+80% and 100%. Do this before creating anything else.
 
 ## 3. Create resources (region: Australia East)
 | Resource | Name suggestion | Notes |

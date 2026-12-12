@@ -5,7 +5,7 @@
 # MAGIC a station's name/brand/address, with `valid_from`, `valid_to` and `is_current`.
 # MAGIC
 # MAGIC Full rebuild is simple and correct at this size. Roadmap item: switch to an
-# MAGIC incremental Delta MERGE (see CLAUDE.md, week 2).
+# MAGIC incremental Delta MERGE (see docs/BUILD_PLAN.md).
 
 # COMMAND ----------
 
