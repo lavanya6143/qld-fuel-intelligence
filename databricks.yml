@@ -1,0 +1,16 @@
+# Databricks Asset Bundle: deploys the notebooks + job as code (this is your CI/CD story).
+#   databricks bundle validate
+#   databricks bundle deploy -t dev
+#   databricks bundle run fuel_pipeline -t dev
+bundle:
+  name: qld_fuel_intelligence
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development     # prefixes resources with [dev <you>] and pauses schedules
+    default: true
+    workspace:
+      host: https://adb-REPLACE_ME.azuredatabricks.net   # your Azure Databricks workspace URL
